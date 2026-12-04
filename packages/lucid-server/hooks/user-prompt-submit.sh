@@ -14,6 +14,7 @@
 # Environment:
 #   LUCID_BIN - Path to lucid CLI (default: ~/.lucid/bin/lucid)
 #   LUCID_DEBUG - Set to 1 to enable debug logging
+#   LUCID_PROMPT_MAX_CHARS - Max prompt chars stored/queried (default 1200, 0 = no limit)
 
 # Log file for errors (check this if something seems wrong)
 LOG_FILE="${HOME}/.lucid/logs/hook.log"
@@ -32,7 +33,23 @@ log_error() {
 }
 
 # Get the user prompt from stdin
-USER_PROMPT=$(cat)
+INPUT=$(cat)
+
+# Claude Code passes hook input as JSON; extract the prompt and cwd.
+# Fall back to raw stdin if it is not JSON.
+if USER_PROMPT=$(printf '%s' "$INPUT" | jq -er '.prompt' 2>/dev/null); then
+    HOOK_CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty')
+else
+    USER_PROMPT="$INPUT"
+fi
+
+# Cap prompt length so it fits the embedding model's context (the default
+# bge-base-en-v1.5 accepts 512 tokens). Raise it for a larger-context custom
+# model; set 0 to disable.
+MAX_CHARS="${LUCID_PROMPT_MAX_CHARS:-1200}"
+if [ "$MAX_CHARS" -gt 0 ] 2>/dev/null; then
+    USER_PROMPT="${USER_PROMPT:0:$MAX_CHARS}"
+fi
 
 # Skip empty prompts or very short ones
 if [ ${#USER_PROMPT} -lt 5 ]; then
@@ -43,7 +60,7 @@ fi
 LUCID="${LUCID_BIN:-$HOME/.lucid/bin/lucid}"
 
 # Get current project from environment or pwd
-PROJECT_PATH="${CLAUDE_PROJECT_PATH:-$(pwd)}"
+PROJECT_PATH="${CLAUDE_PROJECT_PATH:-${HOOK_CWD:-$(pwd)}}"
 
 # Skip if lucid CLI not available
 if [ ! -x "$LUCID" ]; then
