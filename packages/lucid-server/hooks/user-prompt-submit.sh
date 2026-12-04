@@ -14,6 +14,7 @@
 # Environment:
 #   LUCID_BIN - Path to lucid CLI (default: ~/.lucid/bin/lucid)
 #   LUCID_DEBUG - Set to 1 to enable debug logging
+#   LUCID_PROMPT_MAX_CHARS - Max prompt chars stored/queried (default 1200, 0 = no limit)
 
 # Log file for errors (check this if something seems wrong)
 LOG_FILE="${HOME}/.lucid/logs/hook.log"
@@ -42,8 +43,13 @@ else
     USER_PROMPT="$INPUT"
 fi
 
-# Embedding model max is 512 tokens; longer input fails to embed.
-USER_PROMPT="${USER_PROMPT:0:1200}"
+# Cap prompt length so it fits the embedding model's context (the default
+# bge-base-en-v1.5 accepts 512 tokens). Raise it for a larger-context custom
+# model; set 0 to disable.
+MAX_CHARS="${LUCID_PROMPT_MAX_CHARS:-1200}"
+if [ "$MAX_CHARS" -gt 0 ] 2>/dev/null; then
+    USER_PROMPT="${USER_PROMPT:0:$MAX_CHARS}"
+fi
 
 # Skip empty prompts or very short ones
 if [ ${#USER_PROMPT} -lt 5 ]; then
