@@ -32,7 +32,18 @@ log_error() {
 }
 
 # Get the user prompt from stdin
-USER_PROMPT=$(cat)
+INPUT=$(cat)
+
+# Claude Code passes hook input as JSON; extract the prompt and cwd.
+# Fall back to raw stdin if it is not JSON.
+if USER_PROMPT=$(printf '%s' "$INPUT" | jq -er '.prompt' 2>/dev/null); then
+    HOOK_CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty')
+else
+    USER_PROMPT="$INPUT"
+fi
+
+# Embedding model max is 512 tokens; longer input fails to embed.
+USER_PROMPT="${USER_PROMPT:0:1200}"
 
 # Skip empty prompts or very short ones
 if [ ${#USER_PROMPT} -lt 5 ]; then
@@ -43,7 +54,7 @@ fi
 LUCID="${LUCID_BIN:-$HOME/.lucid/bin/lucid}"
 
 # Get current project from environment or pwd
-PROJECT_PATH="${CLAUDE_PROJECT_PATH:-$(pwd)}"
+PROJECT_PATH="${CLAUDE_PROJECT_PATH:-${HOOK_CWD:-$(pwd)}}"
 
 # Skip if lucid CLI not available
 if [ ! -x "$LUCID" ]; then
